@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ежедневник</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto px-4 py-8">
+        <h1 class="text-3xl font-bold mb-8">Ежедневник</h1>
+        
+        <!-- Форма добавления/редактирования мероприятия -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h2 id="formTitle" class="text-xl font-semibold mb-4">Добавить мероприятие</h2>
+            <form id="eventForm" class="space-y-4">
+                <input type="hidden" name="id" id="eventId">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Название</label>
+                        <input type="text" name="title" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Описание</label>
+                        <textarea name="description" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Дата</label>
+                        <input type="date" name="date" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Время начала</label>
+                        <input type="time" name="start_time" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Продолжительность (минуты)</label>
+                        <input type="number" name="duration" required min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Место проведения</label>
+                        <input type="text" name="location" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-4">
+                    <button type="button" id="cancelEdit" class="hidden bg-gray-500 text-white px-4 py-2 rounded-md hover:bg-gray-600">Отмена</button>
+                    <button type="submit" id="submitBtn" class="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700">Добавить</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Список ближайших мероприятий -->
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-xl font-semibold mb-4">Ближайшие мероприятия</h2>
+            <div id="upcomingEvents" class="space-y-4">
+                <!-- Мероприятия будут добавлены через JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+    $(document).ready(function() {
+        // Загрузка ближайших мероприятий
+        function loadUpcomingEvents() {
+            $.get('/events/upcoming', function(response) {
+                if (response.success) {
+                    const eventsHtml = response.data.map(event => `
+                        <div class="border-l-4 border-indigo-500 pl-4 py-2 flex justify-between items-start">
+                            <div>
+                                <div class="font-semibold">${event.title}</div>
+                                <div class="text-sm text-gray-600">
+                                    ${event.date} в ${event.start_time}
+                                    (${event.duration} мин)
+                                </div>
+                                <div class="text-sm text-gray-500">${event.location}</div>
+                            </div>
+                            <div class="space-x-2">
+                                <button onclick="editEvent(${event.id})" class="text-blue-600 hover:text-blue-800">
+                                    Редактировать
+                                </button>
+                                <button onclick="deleteEvent(${event.id})" class="text-red-600 hover:text-red-800">
+                                    Удалить
+                                </button>
+                            </div>
+                        </div>
+                    `).join('');
+                    $('#upcomingEvents').html(eventsHtml);
+                }
+            });
+        }
+
+        // Обработка формы
+        $('#eventForm').on('submit', function(e) {
+            e.preventDefault();
+            const formData = {};
+            $(this).serializeArray().forEach(item => {
+                formData[item.name] = item.value;
+            });
+
+            const id = $('#eventId').val();
+            const method = id ? 'PUT' : 'POST';
+            const url = id ? `/events/${id}` : '/events';
+
+            $.ajax({
+                url: url,
+                method: method,
+                contentType: 'application/json',
+                data: JSON.stringify(formData),
+                success: function(response) {
+                    if (response.success) {
+                        alert(id ? 'Мероприятие обновлено!' : 'Мероприятие добавлено!');
+                        resetForm();
+                        loadUpcomingEvents();
+                    } else {
+                        alert(response.error || 'Произошла ошибка');
+                    }
+                },
+                error: function(xhr) {
+                    alert(xhr.responseJSON?.error || 'Произошла ошибка');
+                }
+            });
+        });
+
+        // Редактирование мероприятия
+        window.editEvent = function(id) {
+            $.get(`/events/${id}`, function(response) {
+                if (response.success) {
+                    const event = response.data;
+                    $('#eventId').val(event.id);
+                    $('#formTitle').text('Редактировать мероприятие');
+                    $('#submitBtn').text('Сохранить');
+                    $('#cancelEdit').show();
+                    
+                    // Заполняем форму данными
+                    Object.keys(event).forEach(key => {
+                        $(`[name="${key}"]`).val(event[key]);
+                    });
+                }
+            });
+        };
+
+        // Удаление мероприятия
+        window.deleteEvent = function(id) {
+            if (confirm('Вы уверены, что хотите удалить это мероприятие?')) {
+                $.ajax({
+                    url: `/events/${id}?soft=true`,
+                    method: 'DELETE',
+                    success: function(response) {
+                        if (response.success) {
+                            alert('Мероприятие удалено!');
+                            loadUpcomingEvents();
+                        } else {
+                            alert(response.error || 'Произошла ошибка при удалении');
+                        }
+                    },
+                    error: function(xhr) {
+                        alert(xhr.responseJSON?.error || 'Произошла ошибка');
+                    }
+                });
+            }
+        };
+
+        // Сброс формы
+        function resetForm() {
+            $('#eventForm')[0].reset();
+            $('#eventId').val('');
+            $('#formTitle').text('Добавить мероприятие');
+            $('#submitBtn').text('Добавить');
+            $('#cancelEdit').hide();
+        }
+
+        // Обработка кнопки отмены
+        $('#cancelEdit').on('click', resetForm);
+
+        // Начальная загрузка мероприятий
+        loadUpcomingEvents();
+    });
+    </script>
+</body>
+</html> 
